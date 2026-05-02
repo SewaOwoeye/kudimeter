@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: #FAFAF7;
+    --surface: #FFFFFF;
+    --border: #EAEAE5;
+    --muted: #9A9A95;
+    --muted-bg: #F0F0EC;
+    --fg: #1A1A1A;
+    --accent: #A8E8C5;
+    --accent-soft: #E6F8EE;
+    --accent-fg: #123F2B;
+    
+    --danger: #E57373;
+    --success: #81C784;
+
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --bg: #0E0E0D;
+    --surface: #171716;
+    --border: #262624;
+    --muted: #7A7A75;
+    --muted-bg: #1A1A1A;
+    --fg: #F0F0EC;
+    --accent: #66BB8A;
+    --accent-soft: #1A3326;
+    --accent-fg: #0B281B;
+    
+    --danger: #EF5350;
+    --success: #66BB6A;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  
+  h1, h2, h3, h4, h5, h6, .font-serif {
+    font-family: 'Instrument Serif', serif;
+    font-weight: 400;
+  }
+}
