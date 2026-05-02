@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react"
 import { format } from "date-fns"
-import { Search, Download, Trash2, Edit2 } from "lucide-react"
+import { Search, Download, Trash2, Edit2, Wallet } from "lucide-react"
+import * as Icons from "lucide-react"
 import { useStore } from "@/store"
 import type { Expense } from "@/store"
 import { formatCurrency } from "@/lib/format"
@@ -19,9 +20,14 @@ import { exportToCSV, exportToPDF } from "@/lib/export"
 import { AddExpenseModal } from "@/components/add-expense-modal"
 
 export function History() {
-  const { expenses, categories, deleteExpense } = useStore()
+  const { expenses, categories, budgets, deleteExpense } = useStore()
   const [searchTerm, setSearchTerm] = useState("")
   const [categoryFilter, setCategoryFilter] = useState("all")
+
+  // Only show categories that the user has either created a budget for or has expenses in
+  const activeCategories = categories.filter(c => 
+    budgets.some(b => b.categoryId === c.id) || expenses.some(e => e.categoryId === c.id)
+  )
   const [editingExpense, setEditingExpense] = useState<Expense | undefined>()
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
 
@@ -57,8 +63,8 @@ export function History() {
       
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
         <div>
-          <h1 className="font-serif text-3xl">History</h1>
-          <p className="text-muted-foreground text-sm mt-1">Review, search, and export all your past expenses.</p>
+          <h1 className="font-serif text-3xl">Expense History</h1>
+          <p className="text-muted-foreground text-sm mt-1">Review, filter, and export your past expenses.</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={handleExportCSV} className="gap-2">
@@ -86,7 +92,7 @@ export function History() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Categories</SelectItem>
-            {categories.map(c => (
+            {activeCategories.map(c => (
               <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
             ))}
           </SelectContent>
@@ -98,8 +104,9 @@ export function History() {
           <TableHeader>
             <TableRow>
               <TableHead>Date</TableHead>
-              <TableHead>Vendor</TableHead>
+              <TableHead>Budget Month</TableHead>
               <TableHead>Category</TableHead>
+              <TableHead>Vendor</TableHead>
               <TableHead>Notes</TableHead>
               <TableHead className="text-right">Amount</TableHead>
               <TableHead className="w-[100px]"></TableHead>
@@ -109,13 +116,24 @@ export function History() {
             {filteredExpenses.length > 0 ? (
               filteredExpenses.map((expense) => {
                 const category = categories.find(c => c.id === expense.categoryId)
+                const Icon = (Icons as any)[category?.icon || "Wallet"] || Wallet
                 return (
                   <TableRow key={expense.id}>
                     <TableCell className="whitespace-nowrap">
                       {format(new Date(expense.date), "MMM d, yyyy")}
                     </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {format(new Date(expense.date), "MMMM yyyy")}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <span className="p-1.5 bg-muted rounded-md text-muted-foreground">
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        {category?.name || 'Unknown'}
+                      </div>
+                    </TableCell>
                     <TableCell className="font-medium">{expense.vendor}</TableCell>
-                    <TableCell>{category?.name || 'Unknown'}</TableCell>
                     <TableCell className="text-muted-foreground text-sm max-w-[200px] truncate">
                       {expense.notes || '-'}
                     </TableCell>

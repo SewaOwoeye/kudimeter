@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom"
-import { Moon, Sun, Wallet } from "lucide-react"
+import { Moon, Sun, Wallet, LayoutDashboard, History } from "lucide-react"
 import { useTheme } from "./theme-provider"
 import { Button } from "./ui/button"
 import { Toaster } from "./ui/sonner"
@@ -9,9 +9,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const location = useLocation()
 
   const navItems = [
-    { name: "Dashboard", path: "/" },
-    { name: "Budgets", path: "/budgets" },
-    { name: "History", path: "/history" },
+    { name: "Dashboard", path: "/", icon: LayoutDashboard },
+    { name: "Budgets", path: "/budgets", icon: Wallet },
+    { name: "Expense History", path: "/history", icon: History },
   ]
 
   return (
@@ -37,7 +37,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted"
                 }`}
               >
-                {item.name}
+                <div className="flex items-center gap-3">
+                  <item.icon className="h-4 w-4" />
+                  {item.name}
+                </div>
               </Link>
             )
           })}
@@ -84,18 +87,28 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Link
               key={item.path}
               to={item.path}
-              className={`flex-1 py-4 text-center text-sm font-medium border-t-2 -mt-[2px] ${
+              className={`flex-1 py-3 flex flex-col items-center justify-center text-[10px] font-medium border-t-2 -mt-[2px] ${
                 isActive
                   ? "border-accent text-accent-fg"
                   : "border-transparent text-muted-foreground"
               }`}
             >
+              <item.icon className="h-5 w-5 mb-1" />
               {item.name}
             </Link>
           )
         })}
       </div>
-      <Toaster position="top-right" richColors />
+      <Toaster 
+        position="top-right" 
+        toastOptions={{ 
+          className: "bg-surface border-border text-foreground font-sans",
+          classNames: {
+            title: "font-serif text-lg",
+            description: "text-muted-foreground"
+          }
+        }} 
+      />
     </div>
   )
 }

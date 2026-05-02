@@ -7,6 +7,14 @@ import { useStore } from "@/store"
 import type { Expense } from "@/store"
 import { parseCurrency } from "@/lib/format"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { CalendarIcon } from "lucide-react"
+import { cn } from "@/lib/utils"
 import {
   Dialog,
   DialogContent,
@@ -51,20 +59,23 @@ export function AddExpenseModal({
 }) {
   const { categories, budgets, addExpense, updateExpense } = useStore()
   
-  const budgetedCategories = categories.filter(cat => 
-    budgets.some(b => b.categoryId === cat.id)
-  )
-  
   const form = useForm<ExpenseFormValues>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
-      amount: "",
-      categoryId: "",
-      vendor: "",
-      date: format(new Date(), "yyyy-MM-dd"),
-      notes: "",
+      amount: initialData ? (initialData.amount / 100).toString() : "",
+      categoryId: initialData?.categoryId || "",
+      vendor: initialData?.vendor || "",
+      date: initialData ? new Date(initialData.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+      notes: initialData?.notes || "",
     },
   })
+
+  const selectedDate = form.watch("date")
+  const selectedMonth = selectedDate ? selectedDate.substring(0, 7) : new Date().toISOString().substring(0, 7)
+
+  const budgetedCategories = categories.filter(cat => 
+    budgets.some(b => b.categoryId === cat.id && b.month === selectedMonth)
+  )
 
   useEffect(() => {
     if (open) {
@@ -190,12 +201,38 @@ export function AddExpenseModal({
               control={form.control}
               name="date"
               render={({ field }) => (
-                <FormItem className="flex flex-col">
+                 <FormItem className="flex flex-col">
                   <FormLabel>Date</FormLabel>
-                  <FormControl>
-                     {/* Using native date input for simplicity as Calendar component wasn't requested */}
-                     <Input type="date" {...field} />
-                  </FormControl>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <FormControl>
+                        <Button
+                          variant={"outline"}
+                          className={cn(
+                            "w-full pl-3 text-left font-normal",
+                            !field.value && "text-muted-foreground"
+                          )}
+                        >
+                          {field.value ? (
+                            format(new Date(field.value), "PPP")
+                          ) : (
+                            <span>Pick a date</span>
+                          )}
+                          <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                        </Button>
+                      </FormControl>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={field.value ? new Date(field.value) : undefined}
+                        onSelect={(date) => {
+                          if (date) field.onChange(format(date, "yyyy-MM-dd"))
+                        }}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
                   <FormMessage />
                 </FormItem>
               )}

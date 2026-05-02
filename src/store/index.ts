@@ -26,6 +26,7 @@ export type Category = {
 export type Budget = {
   categoryId: string
   monthlyLimit: number
+  month: string // format YYYY-MM
   updatedAt: string
 }
 
@@ -53,8 +54,8 @@ type StoreActions = {
   renameCategory: (id: string, newName: string) => void
 
   // Budgets
-  setBudget: (categoryId: string, monthlyLimit: number) => void
-  deleteBudget: (categoryId: string) => void
+  setBudget: (categoryId: string, monthlyLimit: number, month: string) => void
+  deleteBudget: (categoryId: string, month: string) => void
 
   // Preferences
   setTheme: (theme: Preferences['theme']) => void
@@ -155,13 +156,13 @@ export const useStore = create<StoreState & StoreActions>()(
           ),
         })),
 
-      setBudget: (categoryId, monthlyLimit) =>
+      setBudget: (categoryId, monthlyLimit, month) =>
         set((state) => {
-          const existing = state.budgets.find((b) => b.categoryId === categoryId)
+          const existing = state.budgets.find((b) => b.categoryId === categoryId && b.month === month)
           if (existing) {
             return {
               budgets: state.budgets.map((b) =>
-                b.categoryId === categoryId
+                b.categoryId === categoryId && b.month === month
                   ? { ...b, monthlyLimit, updatedAt: new Date().toISOString() }
                   : b
               ),
@@ -170,15 +171,20 @@ export const useStore = create<StoreState & StoreActions>()(
           return {
             budgets: [
               ...state.budgets,
-              { categoryId, monthlyLimit, updatedAt: new Date().toISOString() },
+              { categoryId, monthlyLimit, month, updatedAt: new Date().toISOString() },
             ],
           }
         }),
 
-      deleteBudget: (categoryId) =>
+      deleteBudget: (categoryId, month) =>
         set((state) => ({
-          budgets: state.budgets.filter((b) => b.categoryId !== categoryId),
-          expenses: state.expenses.filter((e) => e.categoryId !== categoryId),
+          budgets: state.budgets.filter((b) => !(b.categoryId === categoryId && b.month === month)),
+          expenses: state.expenses.filter((e) => {
+            // Only delete expenses for this category that fall in this month
+            if (e.categoryId !== categoryId) return true
+            const expenseMonth = e.date.substring(0, 7) // YYYY-MM
+            return expenseMonth !== month
+          }),
         })),
 
       setTheme: (theme) =>
@@ -205,12 +211,13 @@ function checkBudgetThresholds(
   categoryId: string,
   dateStr: string
 ) {
-  const budget = budgets.find((b) => b.categoryId === categoryId)
+  const expenseDate = new Date(dateStr)
+  const monthStr = dateStr.substring(0, 7) // YYYY-MM
+  const monthStart = startOfMonth(expenseDate)
+
+  const budget = budgets.find((b) => b.categoryId === categoryId && b.month === monthStr)
   const category = categories.find((c) => c.id === categoryId)
   if (!budget || !category || budget.monthlyLimit <= 0) return
-
-  const expenseDate = new Date(dateStr)
-  const monthStart = startOfMonth(expenseDate)
 
   const isThisMonth = (e: Expense) => {
     const d = new Date(e.date)

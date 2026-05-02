@@ -1,16 +1,16 @@
 import { useMemo, useState } from "react"
-import { format, subDays, isAfter, startOfDay, isSameDay, startOfMonth } from "date-fns"
+import { format, subDays, isAfter, startOfDay, isSameDay } from "date-fns"
 import { Plus } from "lucide-react"
 import { useStore } from "@/store"
 import { formatCurrency } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ResponsiveContainer, Tooltip as RechartsTooltip, LineChart, Line, XAxis, YAxis, CartesianGrid } from "recharts"
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, LineChart, Line, XAxis, YAxis, CartesianGrid } from "recharts"
 import { AddExpenseModal } from "@/components/add-expense-modal"
 
 export function Dashboard() {
-  const { expenses, categories, budgets, preferences, setDefaultRange } = useStore()
+  const { expenses, categories, preferences, setDefaultRange } = useStore()
   const { defaultRange } = preferences
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
 
@@ -30,6 +30,26 @@ export function Dashboard() {
   const totalSpent = useMemo(() => {
     return filteredExpenses.reduce((sum, e) => sum + e.amount, 0)
   }, [filteredExpenses])
+
+  const avgPerDay = totalSpent / rangeDays
+
+  const spentByCategory = useMemo(() => {
+    const grouped = filteredExpenses.reduce((acc: Record<string, number>, e) => {
+      acc[e.categoryId] = (acc[e.categoryId] || 0) + e.amount
+      return acc
+    }, {})
+
+    return Object.entries(grouped)
+      .map(([categoryId, amount]) => {
+        const cat = categories.find((c) => c.id === categoryId)
+        return {
+          name: cat?.name || 'Unknown',
+          value: amount,
+        }
+      })
+      .sort((a, b) => b.value - a.value)
+  }, [filteredExpenses, categories])
+
   const trendData = useMemo(() => {
     const days: Record<string, number> = {}
     for (let i = rangeDays - 1; i >= 0; i--) {
@@ -49,6 +69,10 @@ export function Dashboard() {
       amount: amount / 100, // display as Naira
     }))
   }, [filteredExpenses, rangeDays])
+
+  // Donut chart colors
+  const COLORS = ["#A8E8C5", "#66BB8A", "#4CAF50", "#2E7D32", "#1B5E20", "#81C784", "#A5D6A7", "#C8E6C9"]
+
   return (
     <div className="space-y-6">
       <AddExpenseModal open={isAddModalOpen} onOpenChange={setIsAddModalOpen} />
@@ -77,18 +101,34 @@ export function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="md:col-span-1 border-none shadow-sm bg-surface">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <Card className="border-none shadow-sm bg-surface">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Spent</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="font-serif text-4xl">{formatCurrency(totalSpent)}</div>
-            <p className="text-xs text-muted-foreground mt-1">In the last {defaultRange.toLowerCase()}</p>
+            <p className="text-xs text-muted-foreground mt-2">
+              In the last {rangeDays} days
+            </p>
           </CardContent>
         </Card>
+        
+        <Card className="border-none shadow-sm bg-surface">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Average / Day</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="font-serif text-4xl">{formatCurrency(avgPerDay)}</div>
+            <p className="text-xs text-muted-foreground mt-2">
+              Daily average over {rangeDays} days
+            </p>
+          </CardContent>
+        </Card>
+      </div>
 
-        <Card className="md:col-span-2 border-none shadow-sm bg-surface">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="lg:col-span-2 border-none shadow-sm bg-surface">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Spending Trend</CardTitle>
           </CardHeader>
@@ -107,56 +147,42 @@ export function Dashboard() {
             </ResponsiveContainer>
           </CardContent>
         </Card>
-      </div>
 
-      <div className="space-y-4 pt-4">
-        <div>
-          <h2 className="font-serif text-2xl">Active Budgets</h2>
-          <p className="text-muted-foreground text-sm mt-1">Categories with spending in the current month.</p>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {budgets.length > 0 && budgets.map(budget => {
-            const cat = categories.find(c => c.id === budget.categoryId)
-            if (!cat) return null
-            
-            const startOfCurrentMonth = startOfMonth(new Date())
-            const spentThisMonth = expenses
-              .filter(e => e.categoryId === cat.id && (isAfter(new Date(e.date), startOfCurrentMonth) || isSameDay(new Date(e.date), startOfCurrentMonth)))
-              .reduce((sum, e) => sum + e.amount, 0)
-              
-            // Only show active budgets (spentThisMonth > 0)
-            if (spentThisMonth === 0) return null
-              
-            const progress = budget.monthlyLimit > 0 ? Math.min((spentThisMonth / budget.monthlyLimit) * 100, 100) : 0
-            const isOver = budget.monthlyLimit > 0 && spentThisMonth > budget.monthlyLimit
-
-            return (
-              <Card key={budget.categoryId} className="border-none shadow-sm bg-surface">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground flex justify-between">
-                    <span>{cat.name} Budget</span>
-                    <span className={isOver ? 'text-danger' : 'text-foreground'}>
-                      {Math.round(progress)}%
-                    </span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="font-serif text-2xl mb-1">{formatCurrency(spentThisMonth)}</div>
-                  <div className="flex justify-between text-xs text-muted-foreground mb-2">
-                    <span>Spent</span>
-                    <span>of {formatCurrency(budget.monthlyLimit)}</span>
-                  </div>
-                  <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-                    <div
-                      className={`h-full transition-all duration-500 ${isOver ? 'bg-danger' : 'bg-accent'}`}
-                      style={{ width: `${progress}%` }}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
+        <Card className="lg:col-span-1 border-none shadow-sm bg-surface">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">By Category</CardTitle>
+          </CardHeader>
+          <CardContent className="h-[250px]">
+            {spentByCategory.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={spentByCategory}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={70}
+                    outerRadius={90}
+                    paddingAngle={2}
+                    dataKey="value"
+                    stroke="none"
+                  >
+                    {spentByCategory.map((_entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} className="hover:opacity-80 transition-opacity duration-300" />
+                    ))}
+                  </Pie>
+                  <RechartsTooltip 
+                    formatter={(value: any) => [formatCurrency(value), 'Spent']}
+                    contentStyle={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '8px' }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-muted-foreground text-sm">
+                No expenses in this period
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   )

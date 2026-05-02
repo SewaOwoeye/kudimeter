@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react"
-import { startOfMonth, isAfter, isSameDay } from "date-fns"
+import { format, parse, startOfMonth, endOfMonth, isAfter, isBefore, isSameDay } from "date-fns"
 import { Plus, Trash2, Edit2 } from "lucide-react"
 import { useStore } from "@/store"
 import type { Category } from "@/store"
@@ -21,27 +21,33 @@ export function Budgets() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editAmount, setEditAmount] = useState("")
   
+  const [selectedMonth, setSelectedMonth] = useState(format(new Date(), 'yyyy-MM'))
+  
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const [newBudgetCategory, setNewBudgetCategory] = useState("")
   const [newBudgetAmount, setNewBudgetAmount] = useState("")
+  const [newBudgetMonth, setNewBudgetMonth] = useState(selectedMonth)
 
-  const startOfCurrentMonth = startOfMonth(new Date())
+  const monthStartDate = startOfMonth(parse(selectedMonth, 'yyyy-MM', new Date()))
+  const monthEndDate = endOfMonth(parse(selectedMonth, 'yyyy-MM', new Date()))
 
   const spentThisMonth = useMemo(() => {
-    const currentMonthExpenses = expenses.filter(
-      (e) => isAfter(new Date(e.date), startOfCurrentMonth) || isSameDay(new Date(e.date), startOfCurrentMonth)
-    )
+    const currentMonthExpenses = expenses.filter((e) => {
+      const d = new Date(e.date)
+      return (isAfter(d, monthStartDate) || isSameDay(d, monthStartDate)) && 
+             (isBefore(d, monthEndDate) || isSameDay(d, monthEndDate))
+    })
 
     return currentMonthExpenses.reduce((acc: Record<string, number>, e) => {
       acc[e.categoryId] = (acc[e.categoryId] || 0) + e.amount
       return acc
     }, {})
-  }, [expenses, startOfCurrentMonth])
+  }, [expenses, monthStartDate, monthEndDate])
 
-  // Get categories that already have a budget
+  // Get categories that already have a budget FOR THIS MONTH
   const categoriesWithBudgets = useMemo(() => {
-    return categories.filter((cat) => budgets.some((b) => b.categoryId === cat.id))
-  }, [categories, budgets])
+    return categories.filter((cat) => budgets.some((b) => b.categoryId === cat.id && b.month === selectedMonth))
+  }, [categories, budgets, selectedMonth])
 
 
 
@@ -53,7 +59,7 @@ export function Budgets() {
   const handleSave = (catId: string) => {
     const parsed = parseCurrency(editAmount)
     if (!isNaN(parsed) && parsed > 0) {
-      setBudget(catId, parsed)
+      setBudget(catId, parsed, selectedMonth)
     }
     setEditingId(null)
   }
@@ -72,10 +78,11 @@ export function Budgets() {
         catId = newlyAdded!.id
       }
       
-      setBudget(catId, parsed)
+      setBudget(catId, parsed, newBudgetMonth)
       setIsAddModalOpen(false)
       setNewBudgetCategory("")
       setNewBudgetAmount("")
+      setSelectedMonth(newBudgetMonth) // Switch view to the newly created budget's month
     }
   }
 
@@ -86,16 +93,27 @@ export function Budgets() {
           <h1 className="font-serif text-3xl">Budgets</h1>
           <p className="text-muted-foreground text-sm mt-1">Set monthly spending limits for each category and track your progress.</p>
         </div>
-        <Button onClick={() => setIsAddModalOpen(true)} className="gap-2">
-          <Plus className="h-4 w-4" />
-          Create Budget
-        </Button>
+        <div className="flex items-center gap-3 w-full md:w-auto">
+          <Input 
+            type="month" 
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            className="w-full md:w-40"
+          />
+          <Button onClick={() => {
+            setNewBudgetMonth(selectedMonth)
+            setIsAddModalOpen(true)
+          }} className="gap-2 shrink-0">
+            <Plus className="h-4 w-4" />
+            Create Budget
+          </Button>
+        </div>
       </div>
       
       {categoriesWithBudgets.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {categoriesWithBudgets.map((cat: Category) => {
-            const budget = budgets.find((b) => b.categoryId === cat.id)!
+            const budget = budgets.find((b) => b.categoryId === cat.id && b.month === selectedMonth)!
             const limit = budget.monthlyLimit
             const spent = spentThisMonth[cat.id] || 0
             const progress = limit > 0 ? Math.min((spent / limit) * 100, 100) : 0
@@ -130,7 +148,7 @@ export function Budgets() {
                           <Button variant="ghost" size="icon" onClick={() => handleEdit(cat.id, limit)} className="h-8 w-8 text-muted-foreground hover:text-foreground">
                             <Edit2 className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => deleteBudget(cat.id)} className="h-8 w-8 text-danger hover:text-danger hover:bg-danger/10">
+                          <Button variant="ghost" size="icon" onClick={() => deleteBudget(cat.id, selectedMonth)} className="h-8 w-8 text-danger hover:text-danger hover:bg-danger/10">
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
@@ -174,6 +192,15 @@ export function Budgets() {
             <DialogTitle className="font-serif text-2xl">Create Budget</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 pt-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Month</label>
+              <Input
+                type="month"
+                value={newBudgetMonth}
+                onChange={(e) => setNewBudgetMonth(e.target.value)}
+              />
+            </div>
+
             <div className="space-y-2">
               <label className="text-sm font-medium">Category Name</label>
               <Input
